@@ -6,13 +6,24 @@ const app = express();
 app.use(cors());
 
 app.get('/api/tiktok', async (req, res) => {
-    const tiktokUrl = req.query.url;
+    let tiktokUrl = req.query.url;
     if (!tiktokUrl) {
         return res.status(400).json({ status: false, error: "Please provide a TikTok URL using ?url=" });
     }
 
     try {
-        // Using a reliable public API integration for TikTok
+        // Handle short links like vt.tiktok.com
+        if (tiktokUrl.includes('vt.tiktok.com') || tiktokUrl.includes('vm.tiktok.com')) {
+            const redirectRes = await axios.get(tiktokUrl, { 
+                maxRedirects: 5, 
+                validateStatus: (status) => status < 400,
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'
+                }
+            });
+            tiktokUrl = redirectRes.request.res.responseUrl || tiktokUrl;
+        }
+
         const response = await axios.post("https://api.tikmate.app/api/lookup", new URLSearchParams({
             url: tiktokUrl
         }), {
@@ -30,7 +41,6 @@ app.get('/api/tiktok', async (req, res) => {
 
             return res.json({
                 status: true,
-                author: response.data.author_name || "TikTok User",
                 result: {
                     noWatermark: videoUrl,
                     watermark: wmVideoUrl
@@ -44,7 +54,7 @@ app.get('/api/tiktok', async (req, res) => {
     }
 });
 
-// Download Proxy to force direct download without opening tabs
+// Download Proxy to force direct file download
 app.get('/api/download-proxy', async (req, res) => {
     const fileUrl = req.query.url;
     if (!fileUrl) return res.status(400).send("Missing URL");
